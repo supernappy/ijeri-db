@@ -1,0 +1,56 @@
+PASS A all-zero pair                                      named signature_degenerate_all_zero; checkvalid=False
+PASS A identity key, identity R, S=0                      named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A y=q-1 key, R=same, S=0                             named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A order-4 key, R=same, S=0                           named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A identity key, S=1                                  named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A mixed A=identity R=order-4                         named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A mixed A=order-4 R=identity                         named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A mixed A=y=q-1 R=identity                           named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A zero key, genuine R, S=0                           named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A identity key, genuine R, S=0                       named signature_degenerate_small_order_pubkey; checkvalid=False
+PASS A genuine key, all-zero signature                    named signature_degenerate_small_order_r; checkvalid=False
+PASS A genuine key, identity R, S=0                       named signature_degenerate_small_order_r; checkvalid=False
+PASS A identity pair, second message                      checkvalid=False
+PASS A-ctl genuine signature verifies                     
+PASS A-ctl corrupted genuine signature: invalid, not named 
+PASS A-ctl genuine signature, wrong message               
+PASS A-ctl genuine signature, wrong key                   
+PASS B identity-signed anchor refused by store verify     errors=['ANCHOR_SIGNATURE_INVALID'] signed_through=0
+PASS B standalone verifier names the degenerate anchor    findings=[{'where': 'anchor', 'seq': 2, 'name': 'signature_degenerate_small_order_pubkey'}]
+PASS B random bad-signature anchor: refused, not degenerate ordinary invalid stays ordinary
+PASS B degenerate VFC witness tip refused at the reader   read_witness=None
+PASS B degenerate VFC body refused at the validator       validate='signature_invalid'
+PASS C edited payload refused by name                     errors=['PAYLOAD_HASH_MISMATCH']
+PASS C edited chain entry refused by name                 errors=['HASH_MISMATCH']
+PASS C deleted middle entry refused by name               errors=['SEQ_MISMATCH']
+PASS D tail truncation: shorter honest store (LIMIT, as documented) entries=102 — anchoring/witnessing is the answer, see CLAIMS.md
+PASS D rollback with surviving witness refused by name    code=VFC_ROLLBACK_DETECTED
+PASS D witness rolled back too: opens (named RESIDUAL)    mode=checkpoint
+PASS E five puts                                          entries=7 policy=strata-strict-1
+PASS E single put                                         entries=3 policy=strata-strict-1
+PASS E 120 puts, crosses anchor                           entries=124 policy=strata-strict-1
+PASS E one key, five versions                             entries=7 policy=strata-strict-1
+PASS E stream appends                                     entries=12 policy=strata-strict-1
+PASS E mixed puts and appends                             entries=18 policy=strata-strict-1
+PASS E expiry with receipt                                entries=5 policy=strata-strict-1
+PASS E packed store                                       entries=33 policy=strata-strict-1
+PASS E unsigned store (named opt-out)                     entries=10 policy=strata-strict-1
+PASS E encrypted store                                    entries=11 policy=strata-strict-1
+PASS E batch commit                                       entries=52 policy=strata-strict-1
+PASS E reopened and extended                              entries=24 policy=strata-strict-1
+PASS E ttl put and sweep                                  entries=5 policy=strata-strict-1
+PASS E 250 puts, two anchors                              entries=256 policy=strata-strict-1
+PASS E unicode and binary payloads                        entries=4 policy=strata-strict-1
+PASS E empty store                                        entries=0 policy=strata-strict-1
+PASS E sealed query receipt                               entries=9 policy=strata-strict-1
+PASS E checkpoint mid-history                             entries=28 policy=strata-strict-1
+PASS E sealed view                                        entries=9 policy=strata-strict-1
+
+== section tallies
+  A      13/13
+  A-ctl  4/4
+  B      5/5
+  C      3/3
+  D      3/3
+  E      19/19
+  TOTAL  47/47
