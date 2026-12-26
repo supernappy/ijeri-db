@@ -138,6 +138,8 @@ def judge_store(path, pubkey=None):
             "errors": [{"seq": e.get("seq"), "code": e.get("code")}
                        for e in v["errors"]],
             "verification_policy": v.get("verification_policy"),
+            "encrypted": v.get("encrypted"),
+            "content_checked": v.get("content_checked"),
         }
     except strata.Fault as f:
         verdict["engine"] = {"valid": False,
@@ -155,6 +157,8 @@ def judge_store(path, pubkey=None):
             "head": sv["head"],
             "errors": [{"seq": e.get("seq"), "code": e.get("code")}
                        for e in sv["errors"]],
+            "encrypted": sv.get("encrypted"),
+            "content_checked": sv.get("content_checked"),
         }
     except Exception as e:
         verdict["streaming"] = {"valid": False,
@@ -164,8 +168,30 @@ def judge_store(path, pubkey=None):
     verdict["degenerate_findings"] = findings
     if unresolved:
         verdict["degenerate_scan_unresolved_signers"] = unresolved
+    # Verification scope, carried on every verdict: whether
+    # the store is encrypted, and whether payload contents
+    # were actually checked. Both walks report both fields;
+    # the scope block states them once, from the engine walk
+    # when it produced a verdict and the streaming walk
+    # otherwise, so a reader never has to guess how far a
+    # VALID reaches.
     eng = verdict["engine"]
     stm = verdict["streaming"]
+    encrypted = eng.get("encrypted")
+    if encrypted is None:
+        encrypted = stm.get("encrypted")
+    content_checked = eng.get("content_checked")
+    if content_checked is None:
+        content_checked = stm.get("content_checked")
+    verdict["scope"] = {"encrypted": encrypted,
+                        "content_checked": content_checked}
+    if content_checked is False:
+        verdict["scope_warning"] = (
+            "content was not checked: this store is encrypted "
+            "and no key was supplied, so payload contents were "
+            "not read; this verdict covers the available "
+            "evidence only — chain integrity, signatures and "
+            "hashes of record — not what the payloads say")
     verdict["judges_agree"] = (
         eng.get("valid") == stm.get("valid")
         and eng.get("entries") == stm.get("entries")
@@ -177,15 +203,46 @@ def judge_store(path, pubkey=None):
 
 
 def main(argv):
-    args = [a for a in argv[1:] if not a.startswith("--")]
+    args = []
     pubkey = None
-    if "--pubkey" in argv:
-        pubkey = bytes.fromhex(argv[argv.index("--pubkey") + 1])
+    i = 1
+    while i < len(argv):
+        a = argv[i]
+        if a == "--pubkey":
+            if i + 1 >= len(argv):
+                print("verify_store: BAD_PUBKEY — --pubkey "
+                      "needs a hex value after it",
+                      file=sys.stderr)
+                return 2
+            try:
+                pubkey = bytes.fromhex(argv[i + 1])
+            except ValueError:
+                print("verify_store: BAD_PUBKEY — %r is not "
+                      "valid hexadecimal" % argv[i + 1],
+                      file=sys.stderr)
+                return 2
+            if len(pubkey) != 32:
+                print("verify_store: BAD_PUBKEY — an Ed25519 "
+                      "public key is 32 bytes, got %d"
+                      % len(pubkey), file=sys.stderr)
+                return 2
+            i += 2
+        elif a.startswith("--"):
+            print("verify_store: unknown option %s" % a,
+                  file=sys.stderr)
+            print(__doc__)
+            return 2
+        else:
+            args.append(a)
+            i += 1
     if len(args) != 1:
         print(__doc__)
         return 2
     verdict = judge_store(args[0], pubkey=pubkey)
     print(json.dumps(verdict, indent=2, sort_keys=True))
+    if verdict.get("scope_warning"):
+        print("verify_store: scope warning — "
+              + verdict["scope_warning"], file=sys.stderr)
     return 0 if verdict["valid"] else 1
 
 

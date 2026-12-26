@@ -6407,7 +6407,13 @@ class Store:
         (evidence the attestation judged has since departed under
         a lawful receipt — deletion is a right here, so the
         attestation is not false, it is unjudgeable now, and the
-        departed seqs are named)."""
+        departed seqs are named). Departed evidence means the
+        attested results AND any candidate the recompute finds
+        unretrievable beyond them: an answer's exclusions rest
+        on the candidates it judged and turned away, so when one
+        of those has departed, the answer's completeness cannot
+        be re-established either — the same UNVERIFIABLE, naming
+        those seqs in `departed` beside any attested ones."""
         if e["kind"] == "query":
             hseq, hhash = e["head_seq"], e["head"]
         else:
@@ -6449,14 +6455,43 @@ class Store:
                 attested_seqs.append(r[2])
         departed = [{"seq": s, "status": unret[s]}
                     for s in attested_seqs if s in unret]
-        if departed:
+        attested_set = set(attested_seqs)
+        departed_candidates = [
+            {"seq": s, "status": unret[s]}
+            for s in sorted(unret) if s not in attested_set]
+        if departed or departed_candidates:
             out["code"] = prefix + "_UNVERIFIABLE"
-            out["departed"] = departed
-            out["message"] = (
-                "the attestation at %d judged evidence that has "
-                "since departed under lawful receipts (seqs %s); "
-                "it cannot be re-judged, and is not judged false"
-                % (e["seq"], [d["seq"] for d in departed]))
+            out["departed"] = departed + departed_candidates
+            if departed and departed_candidates:
+                out["message"] = (
+                    "the attestation at %d judged evidence that "
+                    "has since departed under lawful receipts "
+                    "(seqs %s); candidates it judged and "
+                    "excluded have also since departed (seqs "
+                    "%s), so the completeness of its answer "
+                    "cannot be re-established either; it cannot "
+                    "be re-judged, and is not judged false"
+                    % (e["seq"],
+                       [d["seq"] for d in departed],
+                       [d["seq"] for d in departed_candidates]))
+            elif departed_candidates:
+                out["message"] = (
+                    "the attestation at %d judged and excluded "
+                    "candidates that have since departed under "
+                    "lawful receipts (seqs %s); whether they "
+                    "would have matched cannot be "
+                    "re-established, so the completeness of "
+                    "its answer is unjudgeable now; it cannot "
+                    "be re-judged, and is not judged false"
+                    % (e["seq"],
+                       [d["seq"] for d in departed_candidates]))
+            else:
+                out["message"] = (
+                    "the attestation at %d judged evidence that "
+                    "has since departed under lawful receipts "
+                    "(seqs %s); it cannot be re-judged, and is "
+                    "not judged false"
+                    % (e["seq"], [d["seq"] for d in departed]))
             return out
         if recomputed != [list(r) for r in e["refs"]] \
                 or res["aggregate"] != e["aggregate"] \

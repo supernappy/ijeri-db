@@ -67,11 +67,12 @@ This package exists to change that.
 ## Status
 
 This is a pre-publication package, assembled for review
-before any public release. Two things are deliberately
-unfinished, and both are named rather than smoothed over:
-no license has been assigned yet, and the production
-adoption question inside the author's own fleet (a 30-day
-shadow trial completing around 20 January 2027) is still
-open. The include/exclude list that produced this package
+before any public release. One thing is deliberately
+unfinished, and it is named rather than smoothed over:
+the production adoption question inside the author's own
+fleet (a 30-day shadow trial completing around 20 January
+2027) is still open. The license is assigned — see
+[`LICENSE`](LICENSE), [`LICENSE-MAP.md`](LICENSE-MAP.md)
+and [`LICENSE-VERIFIER.md`](LICENSE-VERIFIER.md). The include/exclude list that produced this package
 from the author's project tree is in
 [`INCLUDE-EXCLUDE.md`](INCLUDE-EXCLUDE.md).
