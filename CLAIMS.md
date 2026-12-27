@@ -42,8 +42,12 @@ here is not claimed anywhere in this package.
   verification route — engine, streaming, and the
   standalone verifier — cross-checks the chain
   against the witness's attested frontier whenever
-  a witness is available to it, and grades a
-  disagreement `NOT_ESTABLISHED — WITNESS_MISMATCH`.
+  a witness is available to it, and reports a
+  disagreement as `WITNESS_MISMATCH`: the engine
+  and streaming routes grade it `INVALID` with the
+  fault named; the standalone verifier's combined
+  judgment grades it `NOT_ESTABLISHED —
+  WITNESS_MISMATCH`.
   A verdict rendered with no witness available says
   so: `VALID — INTERNAL CONSISTENCY ONLY; rollback
   NOT_ESTABLISHED`. What a witness is worth —
