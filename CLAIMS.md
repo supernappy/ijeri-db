@@ -34,10 +34,26 @@ here is not claimed anywhere in this package.
   its receipt before the payload leaves; the surviving store
   judges the deletion afterwards. On encrypted stores, expiry
   is cryptographic shredding of the per-record key.
-- **Rollback detection when a witness survives.** A store
-  rolled back to an earlier state while its signed frontier
-  witness (held outside the store directory) survives is
-  refused at open: `VFC_ROLLBACK_DETECTED`.
+- **Rollback detection when a witness survives —
+  on every route.** A store rolled back to an
+  earlier state while its signed frontier witness
+  (held outside the store directory) survives is
+  refused at open: `VFC_ROLLBACK_DETECTED`. Every
+  verification route — engine, streaming, and the
+  standalone verifier — cross-checks the chain
+  against the witness's attested frontier whenever
+  a witness is available to it, and grades a
+  disagreement `NOT_ESTABLISHED — WITNESS_MISMATCH`.
+  A verdict rendered with no witness available says
+  so: `VALID — INTERNAL CONSISTENCY ONLY; rollback
+  NOT_ESTABLISHED`. What a witness is worth —
+  whose custody makes it external, how stale it may
+  be, what its absence grades — is set by the
+  witness policy in `WITNESS-POLICY.md`, and every
+  witnessed verdict names the custody class it
+  rests on. A witness held by the store's own
+  operator detects divergence; it does not
+  establish independence.
 - **Answers that carry their evidence.** Query answers seal
   receipts that a later check re-judges by recompute, with
   three verdicts — VALID, MISMATCH, UNVERIFIABLE (departed
@@ -75,7 +91,12 @@ here is not claimed anywhere in this package.
   battery demonstrates this residual openly (case D3).
   Witness placement on a second machine is a deployment
   property; this package demonstrates the local-witness form
-  and names what it cannot close.
+  and names what it cannot close. The cross-check narrows
+  this: with a surviving witness available, every route now
+  performs it — but a rollback accompanied by a re-minted
+  witness from the store's own operator remains
+  indistinguishable from an honest short history, and this
+  package does not claim otherwise.
 - **Anchoring has a window.** Anchors seal on a cadence
   (every 100 entries / 1 MiB / 120 s in the reference
   deployment). A consistent suffix rewrite *inside* the

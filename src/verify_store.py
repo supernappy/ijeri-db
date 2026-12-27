@@ -6,6 +6,7 @@ under verification policy `strata-strict-1` (the policy identifier
 is carried on every verdict this tool prints).
 
     python3 verify_store.py <store-dir> [--pubkey HEX]
+                            [--witness PATH]
 
 What it does:
 
@@ -119,7 +120,7 @@ def _degenerate_scan(path, pubkey):
     return findings, unresolved
 
 
-def judge_store(path, pubkey=None):
+def judge_store(path, pubkey=None, witness=None):
     verdict = {"store": path,
                "verification_policy": strata.VERIFICATION_POLICY}
     # Judge 1: the engine's verify (read-only open; an open-time
@@ -127,7 +128,7 @@ def judge_store(path, pubkey=None):
     try:
         store = strata.Store.open(path, writable=False)
         try:
-            v = store.verify(pubkey=pubkey)
+            v = store.verify(pubkey=pubkey, witness_path=witness)
         finally:
             store.close()
         verdict["engine"] = {
@@ -140,6 +141,7 @@ def judge_store(path, pubkey=None):
             "verification_policy": v.get("verification_policy"),
             "encrypted": v.get("encrypted"),
             "content_checked": v.get("content_checked"),
+            "vfc_witness": v.get("vfc_witness"),
         }
     except strata.Fault as f:
         verdict["engine"] = {"valid": False,
@@ -151,7 +153,8 @@ def judge_store(path, pubkey=None):
                               "message": str(e)[:300]}
     # Judge 2: the streaming verifier (independent chain walk).
     try:
-        sv = strata_stream.verify_streaming(path, pubkey=pubkey)
+        sv = strata_stream.verify_streaming(
+            path, pubkey=pubkey, witness_path=witness)
         verdict["streaming"] = {
             "valid": sv["valid"], "entries": sv["entries"],
             "head": sv["head"],
@@ -159,6 +162,7 @@ def judge_store(path, pubkey=None):
                        for e in sv["errors"]],
             "encrypted": sv.get("encrypted"),
             "content_checked": sv.get("content_checked"),
+            "vfc_witness": sv.get("vfc_witness"),
         }
     except Exception as e:
         verdict["streaming"] = {"valid": False,
@@ -199,12 +203,37 @@ def judge_store(path, pubkey=None):
     verdict["valid"] = bool(eng.get("valid")) \
         and verdict["judges_agree"] and not findings
     verdict["verdict"] = "VALID" if verdict["valid"] else "INVALID"
+    # REPAIR-WITNESS-001: the frontier cross-check's combined
+    # grade. Both walks performed it (strata.judge_witness) and
+    # carried the same block; the combined verdict states the
+    # charter's grade for the situation, verbatim, and the
+    # internal verdicts stay in their own blocks above, never
+    # merged into the witness grade.
+    wit = eng.get("vfc_witness") or stm.get("vfc_witness")
+    verdict["vfc_witness"] = wit
+    if wit:
+        verdict["internal_valid"] = verdict["valid"]
+        if wit["status"] == "mismatch":
+            verdict["valid"] = False
+            verdict["verdict"] = strata.WITNESS_GRADE_MISMATCH
+        elif wit["status"] == "invalid":
+            verdict["valid"] = False
+            verdict["verdict"] = "INVALID"
+        elif wit["status"] == "unavailable":
+            verdict["valid"] = False
+            verdict["verdict"] = strata.WITNESS_GRADE_UNAVAILABLE
+        elif wit["status"] == "absent" and verdict["valid"]:
+            verdict["verdict"] = strata.WITNESS_GRADE_SCOPED
+        elif wit["status"] == "pass" and wit.get("stale") \
+                and verdict["valid"]:
+            verdict["verdict"] = strata.WITNESS_GRADE_SCOPED
     return verdict
 
 
 def main(argv):
     args = []
     pubkey = None
+    witness = None
     i = 1
     while i < len(argv):
         a = argv[i]
@@ -227,6 +256,13 @@ def main(argv):
                       % len(pubkey), file=sys.stderr)
                 return 2
             i += 2
+        elif a == "--witness":
+            if i + 1 >= len(argv):
+                print("verify_store: BAD_WITNESS — --witness "
+                      "needs a path after it", file=sys.stderr)
+                return 2
+            witness = argv[i + 1]
+            i += 2
         elif a.startswith("--"):
             print("verify_store: unknown option %s" % a,
                   file=sys.stderr)
@@ -238,7 +274,8 @@ def main(argv):
     if len(args) != 1:
         print(__doc__)
         return 2
-    verdict = judge_store(args[0], pubkey=pubkey)
+    verdict = judge_store(args[0], pubkey=pubkey,
+                          witness=witness)
     print(json.dumps(verdict, indent=2, sort_keys=True))
     if verdict.get("scope_warning"):
         print("verify_store: scope warning — "

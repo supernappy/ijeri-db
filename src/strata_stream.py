@@ -1419,7 +1419,43 @@ def _judge_anchors(spill, dig, n, pubkey, ctx):
 
 # ------------------------------------------------------------ entry points
 
-def verify_streaming(path, pubkey=None):
+def _attach_vfc_witness(result, path, witness_path=None,
+                        pubkey=None):
+    """REPAIR-WITNESS-001: perform the frontier cross-check
+    (strata.judge_witness) and carry its block on this streaming
+    verdict. Effects identical to the engine walk's: a
+    disagreement or an invalid witness is an error of this
+    walk, named in its own list; an absent or unavailable
+    witness changes no internal verdict — its grade rides in
+    the block."""
+    try:
+        w = strata.judge_witness(path, witness_path=witness_path,
+                                 pubkey=pubkey)
+    except Exception as e:  # a judge must answer, not crash
+        w = {"status": "unavailable",
+             "grade": strata.WITNESS_GRADE_UNAVAILABLE,
+             "source": None, "custody_class": None,
+             "fault": type(e).__name__, "coverage": None,
+             "stale": False}
+    result["vfc_witness"] = w
+    if w["status"] == "mismatch":
+        result.setdefault("errors", []).append({
+            "seq": None, "code": "WITNESS_MISMATCH",
+            "message": "the chain does not reach the frontier "
+                       "the witness attests (witness counter "
+                       "%s, store VFC counter %s)"
+                       % (w.get("witness_counter"),
+                          w.get("store_counter"))})
+        result["valid"] = False
+    elif w["status"] == "invalid":
+        result.setdefault("errors", []).append({
+            "seq": None, "code": w["fault"],
+            "message": "the witness record is invalid on its "
+                       "own terms: %s" % w["fault"]})
+        result["valid"] = False
+    return result
+
+def verify_streaming(path, pubkey=None, witness_path=None):
     """Store.verify()'s local verdict, computed in bounded
     memory. See the module docstring for the committed bound
     and its two named exclusions."""
@@ -1428,7 +1464,7 @@ def verify_streaming(path, pubkey=None):
     try:
         scan, file_ids = _scan_streaming(ctx, spill)
         if scan.mid_fault is not None:
-            return {"valid": False, "entries": scan.entries,
+            _mid = {"valid": False, "entries": scan.entries,
                     "errors": [scan.mid_fault], "warnings": [],
                     "torn_tail": scan.torn_tail,
                     "head": scan.head,
@@ -1437,6 +1473,9 @@ def verify_streaming(path, pubkey=None):
                     "encrypted": ctx._encrypted,
                     "content_checked": False,
                     "signing_mode": ctx.signing_mode}
+            return _attach_vfc_witness(_mid, path,
+                                       witness_path=witness_path,
+                                       pubkey=pubkey)
         dig = _SeqDigests(spill._files["digests"])
         kindf = spill._files["kinds"]
         n = scan.entries
@@ -1462,7 +1501,7 @@ def verify_streaming(path, pubkey=None):
                   + att_errors + anch[0])
         warnings = (pay_warnings + ck_warnings + seg_warnings
                     + rot_warnings + att_warnings)
-        return {"valid": not errors, "entries": n,
+        _fin = {"valid": not errors, "entries": n,
                 "errors": errors, "warnings": warnings,
                 "torn_tail": scan.torn_tail, "head": scan.head,
                 "signed": anch[1], "signer": anch[2],
@@ -1470,6 +1509,9 @@ def verify_streaming(path, pubkey=None):
                 "encrypted": ctx._encrypted,
                 "content_checked": content_checked,
                 "signing_mode": ctx.signing_mode}
+        return _attach_vfc_witness(_fin, path,
+                                   witness_path=witness_path,
+                                   pubkey=pubkey)
     finally:
         spill.close()
 

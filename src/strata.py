@@ -986,6 +986,210 @@ def _vfc_tip_message(tip) -> bytes:
                                 tip["vfc_counter"],
                                 tip["vfc_hash"])).encode("utf-8")
 
+# ---------------------------------------------------------------
+# REPAIR-WITNESS-001 (Dec 27, 2026): the frontier cross-check as
+# a judge's act. Until this repair, the witness comparison lived
+# only in the engine's writable-open path (_vfc_check_witness)
+# and in the verifier agent's supplied-witness route: whether a
+# rollback was caught depended on which door the store arrived
+# by (verifier battery finding 7b; 5D attempt B3). judge_witness
+# below is the one comparison every judging route now performs,
+# under the witness policy the repair charter froze: custody
+# classes priced in the grade, freshness as frontier coverage,
+# and the four grades of charter section 4.3 kept distinct.
+
+WITNESS_GRADE_VALID = "VALID"
+WITNESS_GRADE_SUPPLIED = "VALID — WITH SUPPLIED WITNESS"
+WITNESS_GRADE_SCOPED = ("VALID — INTERNAL CONSISTENCY ONLY; "
+                        "rollback NOT_ESTABLISHED")
+WITNESS_GRADE_MISMATCH = "NOT_ESTABLISHED — WITNESS_MISMATCH"
+WITNESS_GRADE_UNAVAILABLE = ("NOT_ESTABLISHED — "
+                             "WITNESS_UNAVAILABLE")
+# One anchor cadence window, in entries: a witness attesting a
+# frontier further behind the tip than this is STALE (the grade
+# carries the scoped wording and the coverage; the comparison
+# itself still runs). The dial is the deployment's
+# (DEFAULT_VFC_EVERY); the policy fixes the shape — one window.
+WITNESS_STALE_SUFFIX = DEFAULT_VFC_EVERY
+
+
+def _witness_tip_fault(tip, store_id, signer, public):
+    """Name why a witness record is invalid on its own terms, or
+    None when it is a genuine attestation by this store's signer
+    for this store. Identity is judged before signature, and
+    degenerate material is named before the verification
+    equation is consulted — the guard's own order. A witness
+    invalid on its own terms is refused by name, never silently
+    treated as no witness."""
+    if not isinstance(tip, dict):
+        return "WITNESS_UNREADABLE"
+    if tip.get("store_id") != store_id:
+        return "WITNESS_STORE_MISMATCH"
+    if tip.get("signer") != signer:
+        return "ANCHOR_SIGNER_MISMATCH"
+    try:
+        sig = bytes.fromhex(tip.get("sig", ""))
+    except Exception:
+        return "WITNESS_SIGNATURE_INVALID"
+    if len(sig) != 64:
+        return "WITNESS_SIGNATURE_INVALID"
+    degen = ed_degenerate_signature(sig, public)
+    if degen is not None:
+        return degen
+    try:
+        msg = _vfc_tip_message(tip)
+    except Exception:
+        return "WITNESS_UNREADABLE"
+    if not ed_checkvalid(sig, msg, public):
+        return "WITNESS_SIGNATURE_INVALID"
+    return None
+
+
+def judge_witness(path, witness_path=None, pubkey=None):
+    """Cross-check a store's chain against its VFC witness —
+    the frontier comparison of charter section 3, performed by
+    every judging route. Read-only: nothing under `path` is
+    opened for writing and nothing is mutated.
+
+    The witness is the sibling record `<store>.vfcwitness.json`
+    beside the store directory, or the record at `witness_path`
+    when one is supplied (supplied replaces sibling). A witness
+    file found INSIDE the store directory is co-located
+    (custody class C): it rolls back with the store, so it is
+    reported as an observation and treated as no witness.
+
+    Returns a witness block: status (pass / absent / mismatch /
+    unavailable / invalid), the charter grade for the situation,
+    the custody class a passing grade rests on (B for any
+    witness a local judge can read — same-operator, held
+    outside the store directory, divergence detection only; a
+    local judge cannot establish independent class-A custody
+    from a file), coverage when the comparison passes
+    (witnessed-through counter and frontier seq, and the
+    unwitnessed suffix by length), staleness, and the fault
+    name when the witness is invalid or disagrees."""
+    out = {"status": "absent", "grade": WITNESS_GRADE_SCOPED,
+           "source": None, "custody_class": None, "fault": None,
+           "coverage": None, "stale": False}
+    ap = os.path.abspath(path)
+    base = os.path.basename(ap)
+    sibling = os.path.join(os.path.dirname(ap),
+                           base + ".vfcwitness.json")
+    colocated = os.path.join(ap, base + ".vfcwitness.json")
+    if os.path.exists(colocated):
+        out["observation"] = ("co-located witness inside the "
+                              "store directory ignored "
+                              "(custody class C)")
+    supplied = witness_path is not None
+    wpath = witness_path if supplied else sibling
+    out["source"] = "supplied" if supplied else "sibling"
+    if not os.path.exists(wpath):
+        if supplied:
+            out["status"] = "unavailable"
+            out["grade"] = WITNESS_GRADE_UNAVAILABLE
+        return out
+    try:
+        with open(wpath) as f:
+            tip = json.load(f)
+    except Exception:
+        out["status"] = "unavailable"
+        out["grade"] = WITNESS_GRADE_UNAVAILABLE
+        return out
+    store_id = None
+    try:
+        with open(os.path.join(ap, STORE_FILE)) as f:
+            store_id = json.load(f).get("store_id")
+    except Exception:
+        pass
+    public = pubkey
+    if public is None:
+        try:
+            with open(os.path.join(ap, "identity.json")) as f:
+                public = bytes.fromhex(json.load(f)["public"])
+        except Exception:
+            public = None
+    if public is None or store_id is None:
+        # A witness is present but this judge holds nothing to
+        # validate it against: the evidence is unusable, which
+        # is unavailability, not absence and not disagreement.
+        out["status"] = "unavailable"
+        out["grade"] = WITNESS_GRADE_UNAVAILABLE
+        return out
+    fault = _witness_tip_fault(tip, store_id,
+                               identity_string(public), public)
+    if fault is not None:
+        out["status"] = "invalid"
+        out["grade"] = None
+        out["fault"] = fault
+        return out
+    out["custody_class"] = "B"
+    out["custody_basis"] = (
+        "same-operator witness record held outside the store "
+        "directory; divergence detection only — independent "
+        "(class A) custody cannot be established by a local "
+        "judge from a file")
+    out["witness_counter"] = tip["vfc_counter"]
+    out["witness_hash"] = tip["vfc_hash"]
+    body = None
+    try:
+        with open(os.path.join(ap, VFC_FILE)) as f:
+            body = json.load(f)
+    except Exception:
+        body = None
+    if body is not None:
+        out["store_counter"] = body.get("vfc_counter")
+    records = {}
+    entries = 0
+    try:
+        with open(os.path.join(ap, CHAIN_FILE)) as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                entries += 1
+                try:
+                    e = json.loads(line)
+                except Exception:
+                    continue
+                if e.get("kind") == "vfc" \
+                        and isinstance(e.get("vfc"), dict):
+                    records[e["vfc"].get("vfc_counter")] = e["vfc"]
+    except Exception:
+        pass
+    out["entries"] = entries
+    wc = tip["vfc_counter"]
+    rec = records.get(wc)
+    descended = rec is not None \
+        and _vfc_hash(rec) == tip["vfc_hash"]
+    if descended and body is not None \
+            and (body.get("vfc_counter") or 0) < wc:
+        descended = False
+    if not descended:
+        # The chain does not reach the frontier the witness
+        # attests, or the checkpoint at that counter does not
+        # hash to the attested hash: the rollback signature,
+        # graded as disagreement.
+        out["status"] = "mismatch"
+        out["grade"] = WITNESS_GRADE_MISMATCH
+        out["fault"] = "WITNESS_MISMATCH"
+        return out
+    suffix = entries - (rec["entry_seq"] + 1)
+    out["coverage"] = {
+        "witnessed_through_counter": wc,
+        "witnessed_through_frontier_seq": rec["frontier_seq"],
+        "unwitnessed_suffix": suffix,
+        "full": suffix == 0}
+    out["status"] = "pass"
+    if suffix > WITNESS_STALE_SUFFIX:
+        out["stale"] = True
+        out["grade"] = WITNESS_GRADE_SCOPED
+    elif supplied:
+        out["grade"] = WITNESS_GRADE_SUPPLIED
+    else:
+        out["grade"] = WITNESS_GRADE_VALID
+    return out
+
+
 
 def _spill_record(entry) -> bytes:
     """One fixed-width fact record for a chain entry: seq,
@@ -6688,8 +6892,47 @@ class Store:
 
     # -- verify ---------------------------------------------------------------
 
+    def _attach_vfc_witness(self, result, witness_path=None,
+                            pubkey=None):
+        """REPAIR-WITNESS-001: perform the frontier cross-check
+        (judge_witness) and carry its block on this verify
+        result. A disagreement or an invalid witness is an
+        error of this walk, named in the walk's own list; an
+        absent or unavailable witness changes no internal
+        verdict — its grade rides in the block, where the
+        combined judges read it."""
+        try:
+            w = judge_witness(self.path,
+                              witness_path=witness_path,
+                              pubkey=pubkey)
+        except Exception as e:  # a judge must answer, not crash
+            w = {"status": "unavailable",
+                 "grade": WITNESS_GRADE_UNAVAILABLE,
+                 "source": None, "custody_class": None,
+                 "fault": type(e).__name__, "coverage": None,
+                 "stale": False}
+        result["vfc_witness"] = w
+        if w["status"] == "mismatch":
+            result.setdefault("errors", []).append({
+                "seq": None, "code": "WITNESS_MISMATCH",
+                "message": "the chain does not reach the "
+                           "frontier the witness attests "
+                           "(witness counter %s, store VFC "
+                           "counter %s)"
+                           % (w.get("witness_counter"),
+                              w.get("store_counter"))})
+            result["valid"] = False
+        elif w["status"] == "invalid":
+            result.setdefault("errors", []).append({
+                "seq": None, "code": w["fault"],
+                "message": "the witness record is invalid on "
+                           "its own terms: %s" % w["fault"]})
+            result["valid"] = False
+        return result
+
     def verify(self, pubkey=None, anchored=False,
-               registry_url=None, witnesses=None):
+               registry_url=None, witnesses=None,
+               witness_path=None):
         """Walk the store exactly as it lies on disk. NEVER rewrites
         anything, and never reads payloads through the cache: the
         audit judges the disk, not the memory. Errors name the exact
@@ -6723,6 +6966,9 @@ class Store:
                     "content_checked": False,
                     "verification_policy": VERIFICATION_POLICY,
                     "signing_mode": self.signing_mode}
+            self._attach_vfc_witness(result,
+                                     witness_path=witness_path,
+                                     pubkey=pubkey)
             result["declaration"] = _vbd_verify_declaration(
                 self.path, result)
             return result
@@ -7438,6 +7684,9 @@ class Store:
             result["dual_valid"] = bool(wout) and all(
                 w["status"] == "AGREES" and w["valid"]
                 for w in wout) and not disagreements
+        self._attach_vfc_witness(result,
+                                 witness_path=witness_path,
+                                 pubkey=pubkey)
         result["declaration"] = _vbd_verify_declaration(
             self.path, result)
         return result
