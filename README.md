@@ -1,17 +1,26 @@
-# STRATA — a database whose native material is proof
+# IJERI — a database whose native material is proof
+
+**Renamed December 29, 2026:** this product was formerly
+named STRATA. The rename record is in the project's
+CLAIMS.md ("Rename — December 29, 2026"). Sealed history
+and the custody identity keep the `strata:` prefix
+permanently; code identifiers (the `strata` module,
+`strata-strict-1` policy) are unchanged. The shadow trial
+mentioned under Status was launched under the STRATA name
+and completes under IJERI, unchanged.
 
 Every write seals a receipt into a signed hash chain. Reads
 can be verified, history can be queried as of any point,
 deletion leaves a receipt, and every verdict names the
 verification policy it was reached under.
 
-STRATA is not a SQLite/Postgres rival. It is a sealed store
+IJERI is not a SQLite/Postgres rival. It is a sealed store
 for data that has to be *provable*, not just present — and
 its claims sheet is part of the package, because the claims
 are fenced on purpose:
 
 **Read [`CLAIMS.md`](CLAIMS.md) before you believe any of
-this.** It states what STRATA proves, what it does not
+this.** It states what IJERI proves, what it does not
 (actual destruction is *not* established; integrity is not
 truth; a total rollback is invisible to a local judge), and
 the fact that, as of this package, independent checks stand

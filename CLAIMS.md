@@ -148,3 +148,13 @@ that it has not changed — and it refuses, by name, the known
 ways of faking each of those; it does not prove that what was
 written was true, that no copy of it survives anywhere, or
 that anyone independent has checked any of this yet.
+
+## Rename — December 29, 2026
+
+This product was renamed **IJERI** (formerly STRATA) on
+December 29, 2026, by owner ruling, after a name collision
+with an unrelated project carrying the STRATA name. The full
+rename record is `RENAME-RECORD-2026-12-29.md` in the project
+record. Nothing in this sheet's claims changed with the name:
+sealed history and the custody identity keep the `strata:`
+prefix permanently; new records use `ijeri:`.
